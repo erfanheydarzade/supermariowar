@@ -64,3 +64,24 @@ The package places `steam_appid.txt` and `steam_api64.dll` beside `smw.exe`. For
 6. Repeat with Steam unavailable or with a participant that reports SteamID `0` to verify the legacy ENet fallback.
 
 Two clients using the same Steam account may be subject to Steam's local/session limitations; prefer two separate Steam accounts for the friends-list test.
+
+## Test two local players on one Windows PC
+
+The Steam build also supports a same-account local test. Both game processes use
+App ID `480` and therefore report the same SteamID. A SteamID alone cannot
+distinguish those two processes, so when a client sees that the host has the
+same SteamID, the game uses Steam Networking Sockets over `127.0.0.1` for the
+game connection. The lobby still uses the normal ENet server.
+
+1. Extract the Steam-enabled artifact and start Steam.
+2. Run `Run-Two-Steam-Clients.ps1` from the extracted folder. It creates
+   `steam_appid.txt` with `480`, starts `smw-server.exe`, and launches
+   `smw.exe` twice with the names Player One and Player Two.
+3. In both game windows, open Multiplayer and connect to `127.0.0.1`.
+4. Create a room in one window and join it from the other.
+
+This validates Steam API initialization and the Steam Networking Sockets
+localhost path between two game processes. It does **not** test Steam Datagram
+Relay or cross-account P2P. For that, use a second Steam account on another
+Steam client/device. The local listener is bound only to loopback and is not
+advertised as a public endpoint.

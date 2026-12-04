@@ -10,12 +10,26 @@
 #include <limits>
 #include <mutex>
 #include <vector>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace {
 NetworkLayerSteam* g_networkLayer = nullptr;
 std::string g_pendingJoinRequest;
 std::mutex g_connectionEventMutex;
 std::vector<SteamNetConnectionStatusChangedCallback_t> g_pendingConnectionEvents;
+
+uint32_t currentProcessID()
+{
+#ifdef _WIN32
+    return static_cast<uint32_t>(_getpid());
+#else
+    return static_cast<uint32_t>(getpid());
+#endif
+}
 }
 
 NetworkLayerSteam::NetworkLayerSteam()
@@ -23,6 +37,9 @@ NetworkLayerSteam::NetworkLayerSteam()
     , localClientENet(nullptr)
     , localGamehostENet(nullptr)
     , steamGamehostSocket(k_HSteamListenSocket_Invalid)
+    , steamGamehostLocalSocket(k_HSteamListenSocket_Invalid)
+    , localSteamGamehostPort(0)
+    , steamGamehostVirtualPort(0)
     , enetInitialized(false)
     , steamInitialized(false)
 {
@@ -125,18 +142,66 @@ bool NetworkLayerSteam::gamehost_restart()
 
     bool steamReady = false;
     if (steamInitialized) {
-        steamGamehost.pollGroup = SteamNetworkingSockets()->CreatePollGroup();
-        steamGamehostSocket = SteamNetworkingSockets()->CreateListenSocketP2P(
-            STEAM_GAMEHOST_VPORT, 0, nullptr);
+        ISteamNetworkingSockets* sockets = SteamNetworkingSockets();
+        steamGamehost.pollGroup = sockets->CreatePollGroup();
+
+        // Multiple local game processes share one SteamID. Give each process
+        // a distinct P2P virtual port, plus a localhost UDP endpoint for
+        // same-account connections that cannot be uniquely addressed by SteamID.
+        const uint32_t processID = currentProcessID();
+        steamGamehostVirtualPort = static_cast<uint16_t>(1 + (processID % 999));
+
+        if (steamGamehost.pollGroup != k_HSteamNetPollGroup_Invalid) {
+            steamGamehostSocket = sockets->CreateListenSocketP2P(
+                steamGamehostVirtualPort, 0, nullptr);
+
+            const uint16_t firstPort = static_cast<uint16_t>(30000 + (processID % 25000));
+            for (uint16_t attempt = 0; attempt < 128; ++attempt) {
+                const uint16_t candidate = static_cast<uint16_t>(
+                    30000 + ((firstPort - 30000 + attempt) % 25000));
+                SteamNetworkingIPAddr localAddress;
+                localAddress.SetIPv4(0x7f000001, candidate);
+
+                const HSteamListenSocket localSocket =
+                    sockets->CreateListenSocketIP(localAddress, 0, nullptr);
+                if (localSocket == k_HSteamListenSocket_Invalid)
+                    continue;
+
+                SteamNetworkingIPAddr boundAddress;
+                if (sockets->GetListenSocketAddress(localSocket, &boundAddress))
+                    localSteamGamehostPort = boundAddress.GetPort();
+                else
+                    localSteamGamehostPort = candidate;
+
+                steamGamehostLocalSocket = localSocket;
+                break;
+            }
+        }
+
         steamReady = steamGamehost.pollGroup != k_HSteamNetPollGroup_Invalid
-            && steamGamehostSocket != k_HSteamListenSocket_Invalid;
+            && (steamGamehostSocket != k_HSteamListenSocket_Invalid
+                || steamGamehostLocalSocket != k_HSteamListenSocket_Invalid);
 
         if (!steamReady) {
-            fprintf(stderr, "[warning][steam] Could not create the Steam game-host socket.\n");
+            fprintf(stderr, "[warning][steam] Could not create a Steam game-host endpoint.\n");
             shutdownSteamRole(steamGamehost);
             if (steamGamehostSocket != k_HSteamListenSocket_Invalid)
-                SteamNetworkingSockets()->CloseListenSocket(steamGamehostSocket);
+                sockets->CloseListenSocket(steamGamehostSocket);
+            if (steamGamehostLocalSocket != k_HSteamListenSocket_Invalid)
+                sockets->CloseListenSocket(steamGamehostLocalSocket);
             steamGamehostSocket = k_HSteamListenSocket_Invalid;
+            steamGamehostLocalSocket = k_HSteamListenSocket_Invalid;
+            localSteamGamehostPort = 0;
+            steamGamehostVirtualPort = 0;
+        }
+        else {
+            if (steamGamehostSocket == k_HSteamListenSocket_Invalid)
+                fprintf(stderr, "[warning][steam] P2P endpoint unavailable; local Steam testing remains enabled.\n");
+            if (steamGamehostLocalSocket == k_HSteamListenSocket_Invalid)
+                fprintf(stderr, "[warning][steam] Local Steam loopback endpoint unavailable.\n");
+            else
+                printf("[steam] Local test endpoint: 127.0.0.1:%u (virtual port %u).\n",
+                    localSteamGamehostPort, steamGamehostVirtualPort);
         }
     }
 
@@ -158,7 +223,12 @@ void NetworkLayerSteam::gamehost_shutdown()
 
     if (steamInitialized && steamGamehostSocket != k_HSteamListenSocket_Invalid)
         SteamNetworkingSockets()->CloseListenSocket(steamGamehostSocket);
+    if (steamInitialized && steamGamehostLocalSocket != k_HSteamListenSocket_Invalid)
+        SteamNetworkingSockets()->CloseListenSocket(steamGamehostLocalSocket);
     steamGamehostSocket = k_HSteamListenSocket_Invalid;
+    steamGamehostLocalSocket = k_HSteamListenSocket_Invalid;
+    localSteamGamehostPort = 0;
+    steamGamehostVirtualPort = 0;
 
     if (localGamehostENet) {
         enet_host_destroy(localGamehostENet);
@@ -251,10 +321,37 @@ bool NetworkLayerSteam::connectToLobbyServer(const char* hostname, const uint16_
     return openENetConnection(localClientENet, hostname, port);
 }
 
+bool NetworkLayerSteam::openSteamLocalConnection(uint16_t port)
+{
+    if (!steamInitialized || steamClient.pollGroup == k_HSteamNetPollGroup_Invalid || !port)
+        return false;
+
+    SteamNetworkingIPAddr address;
+    address.SetIPv4(0x7f000001, port);
+
+    ISteamNetworkingSockets* sockets = SteamNetworkingSockets();
+    const HSteamNetConnection connection = sockets->ConnectByIPAddress(address, 0, nullptr);
+    if (connection == k_HSteamNetConnection_Invalid) {
+        printf("[steam] Could not initiate local Steam socket connection to 127.0.0.1:%u.\n", port);
+        return false;
+    }
+
+    if (!sockets->SetConnectionPollGroup(connection, steamClient.pollGroup)) {
+        sockets->CloseConnection(connection, 0, "could not assign local poll group", false);
+        return false;
+    }
+
+    steamClient.connections.insert(connection);
+    return true;
+}
+
 bool NetworkLayerSteam::connectToForeignGameHost(const char* hostname, const uint16_t port)
 {
+    if (hostname && std::strcmp(hostname, "steam-local") == 0)
+        return openSteamLocalConnection(port);
+
     if (hostname && std::strncmp(hostname, "steam:", 6) == 0)
-        return openSteamConnection(hostname, STEAM_GAMEHOST_VPORT);
+        return openSteamConnection(hostname, port ? port : 1);
 
     // Interoperability with existing rooms whose participants did not report
     // a Steam identity. They remain on the original ENet peer transport.
@@ -373,13 +470,18 @@ void NetworkLayerSteam::onSteamConnectionStatusChanged(SteamNetConnectionStatusC
     const HSteamNetConnection connection = callback->m_hConn;
     const ESteamNetworkingConnectionState state = callback->m_info.m_eState;
 
+    const HSteamListenSocket incomingSocket = callback->m_info.m_hListenSocket;
+    const bool incomingGamehostConnection =
+        (incomingSocket == steamGamehostSocket && steamGamehostSocket != k_HSteamListenSocket_Invalid)
+        || (incomingSocket == steamGamehostLocalSocket
+            && steamGamehostLocalSocket != k_HSteamListenSocket_Invalid);
+
     SteamRole* role = nullptr;
     if (steamGamehost.connections.count(connection))
         role = &steamGamehost;
     else if (steamClient.connections.count(connection))
         role = &steamClient;
-    else if (callback->m_info.m_hListenSocket == steamGamehostSocket
-        && steamGamehostSocket != k_HSteamListenSocket_Invalid)
+    else if (incomingGamehostConnection)
         role = &steamGamehost;
 
     if (state == k_ESteamNetworkingConnectionState_Connecting) {
@@ -388,10 +490,9 @@ void NetworkLayerSteam::onSteamConnectionStatusChanged(SteamNetConnectionStatusC
         if (callback->m_info.m_hListenSocket == k_HSteamListenSocket_Invalid)
             return;
 
-        // Incoming P2P connection. It is not accepted unless it arrived on our
-        // current game-host socket; lobby-server traffic is deliberately ENet.
-        if (callback->m_info.m_hListenSocket != steamGamehostSocket
-            || steamGamehostSocket == k_HSteamListenSocket_Invalid
+        // Accept only connections arriving on this process's P2P or local
+        // Steam socket. Lobby-server traffic remains on ENet.
+        if (!incomingGamehostConnection
             || steamGamehost.pollGroup == k_HSteamNetPollGroup_Invalid
             || sockets->AcceptConnection(connection) != k_EResultOK
             || !sockets->SetConnectionPollGroup(connection, steamGamehost.pollGroup)) {
@@ -433,6 +534,24 @@ bool NetworkLayerSteam::canHostSteamPeers()
     return isActive()
         && g_networkLayer->steamGamehostSocket != k_HSteamListenSocket_Invalid
         && g_networkLayer->steamGamehost.pollGroup != k_HSteamNetPollGroup_Invalid;
+}
+
+bool NetworkLayerSteam::canHostSteamConnections()
+{
+    return isActive()
+        && g_networkLayer->steamGamehost.pollGroup != k_HSteamNetPollGroup_Invalid
+        && (g_networkLayer->steamGamehostSocket != k_HSteamListenSocket_Invalid
+            || g_networkLayer->steamGamehostLocalSocket != k_HSteamListenSocket_Invalid);
+}
+
+uint16_t NetworkLayerSteam::localSteamPort()
+{
+    return canHostSteamConnections() ? g_networkLayer->localSteamGamehostPort : 0;
+}
+
+uint16_t NetworkLayerSteam::localSteamVirtualPort()
+{
+    return canHostSteamConnections() ? g_networkLayer->steamGamehostVirtualPort : 0;
 }
 
 uint64_t NetworkLayerSteam::localSteamID64()

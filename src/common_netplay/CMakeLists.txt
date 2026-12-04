@@ -13,7 +13,6 @@ if(NOT NO_NETWORK)
         target_link_libraries(NetplayFiles ws2_32 winmm)
     endif()
 
-
     if (USE_STEAM)
         target_sources(NetplayFiles PRIVATE
             platform_steam/NetPeerSteam.cpp

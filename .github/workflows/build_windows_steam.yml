@@ -119,6 +119,7 @@ jobs:
           if (!(Test-Path (Join-Path $package "smw-server.exe"))) { throw "smw-server.exe is missing from the install package." }
           if (!(Test-Path (Join-Path $package "steam_api64.dll"))) { throw "steam_api64.dll is missing from the install package." }
           if (!(Test-Path (Join-Path $package "steam_appid.txt"))) { throw "steam_appid.txt is missing from the install package." }
+          Copy-Item -LiteralPath "tools/Run-Two-Steam-Clients.ps1" -Destination $package -Force
 
           $archive = "supermariowar_windows_steam.zip"
           if (Test-Path $archive) { Remove-Item $archive -Force }

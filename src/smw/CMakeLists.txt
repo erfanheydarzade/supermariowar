@@ -50,7 +50,6 @@ else()
 	)
 endif()
 
-
 if (USE_STEAM)
 	target_sources(smw PRIVATE
 		platform/network/steam/NetworkLayerSteam.cpp

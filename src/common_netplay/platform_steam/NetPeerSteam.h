@@ -33,9 +33,13 @@ public:
     bool operator==(const NetPeer*) const override;
 
     HSteamNetConnection connection() const { return connectionHandle; }
+    uint64_t remoteSteamID() const { return remoteSteamIDValue; }
+    bool isLoopbackConnection() const { return loopbackConnection; }
 
 private:
     HSteamNetConnection connectionHandle;
+    uint64_t remoteSteamIDValue;
+    bool loopbackConnection;
 };
 
 #endif // NETWORK_PEER_STEAM_H

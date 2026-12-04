@@ -16,6 +16,8 @@ struct Player {
     std::string     name;
     NetPeer*        network_client;
     uint64_t        steamID; // Steam identity reported by the game client, or 0
+    uint16_t        steamLocalPort; // Loopback endpoint for same-account local testing
+    uint16_t        steamVirtualPort; // Per-process Steam P2P endpoint
 
     uint32_t        currentRoomID;
     bool            isPlaying;
