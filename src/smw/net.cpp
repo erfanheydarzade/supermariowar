@@ -21,6 +21,7 @@
     #define NetworkHandler NetworkLayerNULL
 #elif defined(USE_STEAM_NETWORKING)
     #include "platform/network/steam/NetworkLayerSteam.h"
+    #include "platform_steam/NetPeerSteam.h"
     #define NetworkHandler NetworkLayerSteam
 #else
     #include "platform/network/enet/NetworkLayerENet.h"
