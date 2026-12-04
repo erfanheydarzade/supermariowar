@@ -130,7 +130,6 @@ target_sources(smw PRIVATE
 	powerup/PU_BombPowerup.cpp
 	powerup/PU_BombPowerup.h
 	powerup/PU_BoomerangPowerup.cpp
-	powerup/PU_BoomerangPowerup.h
 	powerup/PU_BulletBillPowerup.cpp
 	powerup/PU_BulletBillPowerup.h
 	powerup/PU_ClockPowerup.cpp
