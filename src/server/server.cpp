@@ -176,6 +176,8 @@ void SMWServer::onReceive(NetPeer& client, const uint8_t* data, size_t dataLengt
                 NetPkgs::SteamIdentity package;
                 memcpy(&package, data, sizeof(package));
                 players[playerID].steamID = package.steamID;
+                players[playerID].steamLocalPort = package.localPort;
+                players[playerID].steamVirtualPort = package.virtualPort ? package.virtualPort : 1;
             }
             break;
 
