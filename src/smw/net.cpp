@@ -179,6 +179,30 @@ bool net_init()
     net_loadServerList();
     net_addSteamServerEntry();
 
+    // Optional local two-process Steam test mode. Each launched process can
+    // use a distinct nickname while sharing the same AppID and Steam account.
+    const char* localSteamTest = std::getenv("SMW_LOCAL_STEAM_TEST");
+    if (localSteamTest && std::strcmp(localSteamTest, "1") == 0) {
+        const std::string localServerAddress = "127.0.0.1";
+        const auto localServer = std::find_if(netplay.savedServers.begin(), netplay.savedServers.end(),
+            [&localServerAddress](const ServerAddress& server) {
+                return server.hostname == localServerAddress;
+            });
+        if (localServer == netplay.savedServers.end()) {
+            netplay.savedServers.insert(netplay.savedServers.begin(), ServerAddress{ localServerAddress });
+            netplay.selectedServerIndex = 0;
+        }
+        else {
+            netplay.selectedServerIndex = static_cast<unsigned>(
+                std::distance(netplay.savedServers.begin(), localServer));
+        }
+
+        const char* localPlayerName = std::getenv("SMW_PLAYER_NAME");
+        if (localPlayerName && std::strlen(localPlayerName) >= 3
+            && std::strlen(localPlayerName) < NET_MAX_PLAYER_NAME_LENGTH)
+            netplay.myPlayerName = localPlayerName;
+    }
+
     printf("[net] Network system initialized.\n");
     return true;
 }
