@@ -836,7 +836,7 @@ void NetClient::handleRoomStartMessage(NetPeer& client, const uint8_t* data, siz
         printf("[net][error] Invalid game-host info package.\n");
         return;
     }
-    memcpy(&pkg, data, std::min(dataLength, sizeof(pkg)));
+    memcpy(&pkg, data, (std::min)(dataLength, sizeof(pkg)));
 
 #ifdef USE_STEAM_NETWORKING
     if (pkg.steamID && NetworkLayerSteam::isActive()) {
@@ -882,7 +882,7 @@ void NetClient::handleExpectedClientsMessage(NetPeer& client, const uint8_t* dat
         printf("[net][error] Invalid expected-clients package.\n");
         return;
     }
-    memcpy(&pkg, data, std::min(dataLength, sizeof(pkg)));
+    memcpy(&pkg, data, (std::min)(dataLength, sizeof(pkg)));
 
     uint8_t playerCount = 0;
     uint32_t hosts[3] = {};

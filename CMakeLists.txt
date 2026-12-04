@@ -219,6 +219,11 @@ install(DIRECTORY data/
 )
 install(FILES docs/readme-v1.8.html DESTINATION "${SMW_DOCDIR}")
 
+if (USE_STEAM)
+	install(FILES "${STEAMWORKS_RUNTIME}" "${CMAKE_BINARY_DIR}/steam_appid.txt"
+		DESTINATION "${SMW_BINDIR}")
+endif()
+
 if(USE_STEAM)
 	install(FILES
 		"${CMAKE_BINARY_DIR}/steam_appid.txt"

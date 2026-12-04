@@ -13,5 +13,14 @@ if(NOT NO_NETWORK)
         target_link_libraries(NetplayFiles ws2_32 winmm)
     endif()
 
+    if (USE_STEAM)
+        target_sources(NetplayFiles PRIVATE
+            platform_steam/NetPeerSteam.cpp
+            platform_steam/NetPeerSteam.h
+        )
+        target_compile_definitions(NetplayFiles PUBLIC USE_STEAM_NETWORKING)
+        target_link_libraries(NetplayFiles PUBLIC Steamworks::Steamworks)
+    endif()
+
     target_compile_features(NetplayFiles PUBLIC cxx_std_11)
 endif()
