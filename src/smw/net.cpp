@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstring>
+#include <iterator>
 #include <ctime>
 #include <cstdlib>
 #include <string>
