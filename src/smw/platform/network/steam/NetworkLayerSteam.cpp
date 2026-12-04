@@ -183,7 +183,7 @@ bool NetworkLayerSteam::gamehost_restart()
                 || steamGamehostLocalSocket != k_HSteamListenSocket_Invalid);
 
         if (!steamReady) {
-            fprintf(stderr, "[warning][steam] Could not create a Steam game-host endpoint.\\n");
+            fprintf(stderr, "[warning][steam] Could not create a Steam game-host endpoint.\n");
             shutdownSteamRole(steamGamehost);
             if (steamGamehostSocket != k_HSteamListenSocket_Invalid)
                 sockets->CloseListenSocket(steamGamehostSocket);
@@ -196,11 +196,11 @@ bool NetworkLayerSteam::gamehost_restart()
         }
         else {
             if (steamGamehostSocket == k_HSteamListenSocket_Invalid)
-                fprintf(stderr, "[warning][steam] P2P endpoint unavailable; local Steam testing remains enabled.\\n");
+                fprintf(stderr, "[warning][steam] P2P endpoint unavailable; local Steam testing remains enabled.\n");
             if (steamGamehostLocalSocket == k_HSteamListenSocket_Invalid)
-                fprintf(stderr, "[warning][steam] Local Steam loopback endpoint unavailable.\\n");
+                fprintf(stderr, "[warning][steam] Local Steam loopback endpoint unavailable.\n");
             else
-                printf("[steam] Local test endpoint: 127.0.0.1:%u (virtual port %u).\\n",
+                printf("[steam] Local test endpoint: 127.0.0.1:%u (virtual port %u).\n",
                     localSteamGamehostPort, steamGamehostVirtualPort);
         }
     }
@@ -332,7 +332,7 @@ bool NetworkLayerSteam::openSteamLocalConnection(uint16_t port)
     ISteamNetworkingSockets* sockets = SteamNetworkingSockets();
     const HSteamNetConnection connection = sockets->ConnectByIPAddress(address, 0, nullptr);
     if (connection == k_HSteamNetConnection_Invalid) {
-        printf("[steam] Could not initiate local Steam socket connection to 127.0.0.1:%u.\\n", port);
+        printf("[steam] Could not initiate local Steam socket connection to 127.0.0.1:%u.\n", port);
         return false;
     }
 
