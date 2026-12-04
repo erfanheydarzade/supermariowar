@@ -47,7 +47,9 @@ if (USE_STEAM)
 	)
 	find_library(STEAMWORKS_API_LIBRARY
 		NAMES steam_api64
-		HINTS "${STEAMWORKS_SDK_DIR}/redistributable_bin/win64"
+		HINTS
+			"${STEAMWORKS_SDK_DIR}/redistributable_bin/win64"
+			"${STEAMWORKS_SDK_DIR}/public/steam/lib/win64"
 		NO_DEFAULT_PATH
 	)
 	find_file(STEAMWORKS_API_DLL
