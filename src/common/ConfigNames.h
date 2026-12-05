@@ -438,6 +438,14 @@ constexpr Section<F...> section(std::string_view name, F... fields) {
     return {name, {fields...}};
 }
 
+// Distinguishes regular sections from sections that reference a nested struct.
+template <typename T>
+struct is_section : std::false_type {};
+
+template <typename... F>
+struct is_section<Section<F...>> : std::true_type {};
+
+
 // A TOML table that mirrors a single, registered sub-struct field in full
 template <typename Struct, typename T>
 struct NestedStructSection {
