@@ -7,10 +7,10 @@ if(NOT NO_NETWORK)
         platform_enet/NetPeerENet.h
     )
 
-    target_link_libraries(NetplayFiles enet)
+    target_link_libraries(NetplayFiles PRIVATE enet)
     if (WIN32)
         # WinSock2 libs, required by ENet on Windows
-        target_link_libraries(NetplayFiles ws2_32 winmm)
+        target_link_libraries(NetplayFiles PRIVATE ws2_32 winmm)
     endif()
 
     if (USE_STEAM)
