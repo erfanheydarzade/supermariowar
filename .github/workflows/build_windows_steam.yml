@@ -12,11 +12,7 @@ permissions:
 jobs:
   msvc-steam:
     name: MSVC x64 + Steam Networking
-    runs-on: windows-latest
-    env:
-      STEAMWORKS_SDK_URL: ${{ secrets.STEAMWORKS_SDK_URL }}
-      STEAMWORKS_SDK_SHA256: ${{ secrets.STEAMWORKS_SDK_SHA256 }}
-      STEAM_APP_ID: "480"
+    runs-on: [self-hosted, Windows, X64]
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -28,36 +24,18 @@ jobs:
         with:
           arch: x64
 
-      - name: Download Steamworks SDK
+      - name: Use local Steamworks SDK
         shell: pwsh
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:STEAMWORKS_SDK_URL)) {
-            throw "Missing repository secret STEAMWORKS_SDK_URL. Provide an authorized Steamworks SDK archive URL; the SDK is not redistributed by this repository."
+          $sdkRoot = Join-Path $env:USERPROFILE "steamworks-sdk"
+          $header = Join-Path $sdkRoot "public\steam\steam_api.h"
+
+          if (!(Test-Path $header)) {
+            throw "Steamworks SDK not found at $sdkRoot"
           }
 
-          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\steamworks" | Out-Null
-          $archive = "$env:RUNNER_TEMP\steamworks-sdk.zip"
-          Invoke-WebRequest -Uri $env:STEAMWORKS_SDK_URL -OutFile $archive
-          if ([string]::IsNullOrWhiteSpace($env:STEAMWORKS_SDK_SHA256)) {
-            throw "Missing repository secret STEAMWORKS_SDK_SHA256. Pin the authorized SDK archive with its SHA-256 checksum."
-          }
-          $actualHash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          $expectedHash = $env:STEAMWORKS_SDK_SHA256.Trim().ToLowerInvariant()
-          if ($actualHash -ne $expectedHash) {
-            throw "Steamworks SDK SHA-256 mismatch. Expected $expectedHash, got $actualHash."
-          }
-          Expand-Archive -Path $archive -DestinationPath "$env:RUNNER_TEMP\steamworks" -Force
-
-          $header = Get-ChildItem -Path "$env:RUNNER_TEMP\steamworks" -Filter steam_api.h -Recurse |
-            Where-Object { $_.FullName -match '[\\/]public[\\/]steam[\\/]steam_api\.h$' } |
-            Select-Object -First 1
-          if ($null -eq $header) {
-            throw "The downloaded archive does not contain public/steam/steam_api.h."
-          }
-
-          $sdkRoot = $header.Directory.Parent.Parent.FullName
-          "STEAMWORKS_SDK_DIR=$sdkRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          Write-Host "Using Steamworks SDK at $sdkRoot"
+          "STEAMWORKS_SDK_DIR=$sdkRoot" |
+            Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Download SDL development libraries
         shell: pwsh
@@ -90,7 +68,7 @@ jobs:
             -DSMW_INSTALL_PORTABLE=ON `
             -DBUILD_TESTS=OFF `
             -DUSE_STEAM=ON `
-            -DSTEAM_APP_ID=$env:STEAM_APP_ID `
+            -DSTEAM_APP_ID=480 `
             "-DSTEAMWORKS_SDK_DIR=$env:STEAMWORKS_SDK_DIR" `
             -DCMAKE_PREFIX_PATH=libs `
             -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
