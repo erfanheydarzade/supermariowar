@@ -129,9 +129,10 @@ class NetGameHost : public NetworkEventHandler
             uint16_t port;
             uint64_t steamID;
             bool sync_ok;
+            bool connected;
 
             RawPlayerAddress() { reset(); }
-            void reset() { host = 0; port = 0; steamID = 0; sync_ok = false; }
+            void reset() { host = 0; port = 0; steamID = 0; sync_ok = false; connected = false; }
 
             bool operator==(const RawPlayerAddress& other) const {
                 if (host == other.host && port == other.port)

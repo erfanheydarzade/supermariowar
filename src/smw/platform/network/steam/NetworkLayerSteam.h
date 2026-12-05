@@ -43,6 +43,9 @@ public:
 
     static bool isActive();
     static bool canHostSteamPeers();
+    static bool canHostSteamConnections();
+    static uint16_t localSteamPort();
+    static uint16_t localSteamVirtualPort();
     static uint64_t localSteamID64();
     static std::string personaName();
     static void runCallbacks();
@@ -56,8 +59,6 @@ public:
     static bool takePendingJoin(std::string& connectString);
 
 private:
-    enum { STEAM_GAMEHOST_VPORT = 1 };
-
     struct SteamEvent {
         enum Type { Connected, Disconnected } type;
         HSteamNetConnection connection;
@@ -81,6 +82,9 @@ private:
     SteamRole steamClient;
     SteamRole steamGamehost;
     HSteamListenSocket steamGamehostSocket;
+    HSteamListenSocket steamGamehostLocalSocket;
+    uint16_t localSteamGamehostPort;
+    uint16_t steamGamehostVirtualPort;
     bool enetInitialized;
     bool steamInitialized;
 
@@ -88,6 +92,7 @@ private:
 
     bool openENetConnection(ENetHost*, const char*, uint16_t);
     bool openSteamConnection(const char*, int virtualPort);
+    bool openSteamLocalConnection(uint16_t port);
     void listenENet(ENetHost*, ENetEvent&, NetworkEventHandler&);
     void listenSteam(SteamRole&, NetworkEventHandler&);
     void shutdownSteamRole(SteamRole&);

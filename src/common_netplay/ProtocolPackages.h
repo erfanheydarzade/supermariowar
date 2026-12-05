@@ -90,14 +90,18 @@ struct ClientConnection : MessageHeader {
 // Optional extension sent after NET_RESPONSE_CONNECT_OK. Older lobby servers
 // ignore this unknown package type, so the existing 0.5 protocol stays intact.
 struct SteamIdentity : MessageHeader {
-    // MessageHeader is three bytes; reserve the alignment gap explicitly so
-    // the packet never transmits uninitialized padding before the 64-bit ID.
-    uint8_t reserved[5];
+    // Keep the 64-bit SteamID at offset 8 and preserve the 16-byte legacy
+    // packet size. The two 16-bit fields reuse the old alignment bytes.
+    uint8_t reserved[1];
+    uint16_t localPort;
+    uint16_t virtualPort;
     uint64_t steamID;
 
-    SteamIdentity(uint64_t id = 0)
+    SteamIdentity(uint64_t id = 0, uint16_t local = 0, uint16_t virtualPortValue = 1)
         : MessageHeader(NET_NOTICE_STEAM_ID)
-        , reserved{ 0, 0, 0, 0, 0 }
+        , reserved{ 0 }
+        , localPort(local)
+        , virtualPort(virtualPortValue)
         , steamID(id)
     {}
 };
@@ -273,14 +277,19 @@ struct StartRoom : MessageHeader {
 struct GameHostInfo : MessageHeader {
     uint8_t reserved[1]; // explicit legacy alignment byte
     uint32_t host;
-    uint64_t steamID; // non-zero when the game host accepts Steam P2P connections
+    uint64_t steamID; // non-zero when the game host accepts Steam connections
+    uint16_t steamLocalPort; // loopback port for another process using the same SteamID
+    uint16_t steamVirtualPort; // per-process Steam P2P virtual port
     // port is SERVER_PORT + 1 for the legacy ENet transport
 
-    GameHostInfo(uint32_t gh_address, uint64_t gh_steamID = 0)
+    GameHostInfo(uint32_t gh_address, uint64_t gh_steamID = 0,
+        uint16_t gh_localPort = 0, uint16_t gh_virtualPort = 1)
         : MessageHeader(NET_L2P_GAMEHOST_INFO)
         , reserved{ 0 }
         , host(gh_address)
         , steamID(gh_steamID)
+        , steamLocalPort(gh_localPort)
+        , steamVirtualPort(gh_virtualPort)
     {}
 };
 

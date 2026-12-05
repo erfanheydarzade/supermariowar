@@ -19,63 +19,69 @@ project(smw
 
 option(USE_PNG_SAVE "Use PNG for screenshots and thumbnails" ON)
 option(NO_NETWORK "Disable all network communication" OFF)
+option(USE_STEAM "Enable Steam Networking Sockets for peer-to-peer gameplay" OFF)
+set(STEAMWORKS_SDK_DIR "" CACHE PATH "Steamworks SDK root directory (contains public/steam and redistributable_bin)")
+set(STEAM_APP_ID "480" CACHE STRING "Steam App ID used for local development (480 = SpaceWar)")
 option(SDL2_FORCE_GLES "(SDL2) Use OpenGL ES rendering if possible" OFF)
 option(BUILD_TESTS "Build the unit tests" ON)
-
-option(USE_STEAM "Enable Steamworks networking (Windows x64)" OFF)
-set(STEAMWORKS_SDK_DIR "" CACHE PATH "Path to the Steamworks SDK root")
-set(STEAM_APP_ID "480" CACHE STRING "Steam App ID used for development")
-
-if (USE_STEAM)
-	if (NO_NETWORK)
-		message(FATAL_ERROR "USE_STEAM requires network support; do not combine it with NO_NETWORK.")
-	endif()
-	if (NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-		message(FATAL_ERROR "USE_STEAM currently supports Windows x64 builds only.")
-	endif()
-	if (NOT STEAMWORKS_SDK_DIR)
-		message(FATAL_ERROR "Set STEAMWORKS_SDK_DIR to the root of an authorized Steamworks SDK.")
-	endif()
-	if (NOT STEAM_APP_ID MATCHES "^[0-9]+$")
-		message(FATAL_ERROR "STEAM_APP_ID must contain only decimal digits.")
-	endif()
-
-	find_path(STEAMWORKS_INCLUDE_DIR
-		NAMES steam/steam_api.h
-		HINTS "${STEAMWORKS_SDK_DIR}/public"
-		NO_DEFAULT_PATH
-	)
-	find_library(STEAMWORKS_API_LIBRARY
-		NAMES steam_api64
-		HINTS
-			"${STEAMWORKS_SDK_DIR}/redistributable_bin/win64"
-			"${STEAMWORKS_SDK_DIR}/public/steam/lib/win64"
-		NO_DEFAULT_PATH
-	)
-	find_file(STEAMWORKS_API_DLL
-		NAMES steam_api64.dll
-		HINTS "${STEAMWORKS_SDK_DIR}/redistributable_bin/win64"
-		NO_DEFAULT_PATH
-	)
-	if (NOT STEAMWORKS_INCLUDE_DIR OR NOT STEAMWORKS_API_LIBRARY OR NOT STEAMWORKS_API_DLL)
-		message(FATAL_ERROR
-			"Could not locate Steamworks headers, steam_api64.lib, and steam_api64.dll under STEAMWORKS_SDK_DIR.")
-	endif()
-
-	add_library(Steamworks::Steamworks SHARED IMPORTED GLOBAL)
-	set_target_properties(Steamworks::Steamworks PROPERTIES
-		IMPORTED_IMPLIB "${STEAMWORKS_API_LIBRARY}"
-		IMPORTED_LOCATION "${STEAMWORKS_API_DLL}"
-		INTERFACE_INCLUDE_DIRECTORIES "${STEAMWORKS_INCLUDE_DIR}"
-	)
-	file(WRITE "${CMAKE_BINARY_DIR}/steam_appid.txt" "${STEAM_APP_ID}\n")
-endif()
 
 set(SMW_INSTALL_PORTABLE_DEFAULT OFF)
 if(WIN32)
 	set(SMW_INSTALL_PORTABLE_DEFAULT ON)
 endif()
 option(SMW_INSTALL_PORTABLE "Install to a single directory" ${SMW_INSTALL_PORTABLE_DEFAULT})
+
+# Optional Steamworks SDK integration. Valve distributes the SDK under its own
+# terms, so it is intentionally not vendored in this repository.
+if(USE_STEAM)
+	if(NO_NETWORK)
+		message(FATAL_ERROR "USE_STEAM requires networking; disable NO_NETWORK")
+	endif()
+	if(NOT WIN32)
+		message(FATAL_ERROR "The current Steam packaging workflow targets 64-bit Windows only")
+	endif()
+	if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+		message(FATAL_ERROR "USE_STEAM requires a 64-bit Windows build")
+	endif()
+	if(NOT STEAMWORKS_SDK_DIR)
+		message(FATAL_ERROR "Set STEAMWORKS_SDK_DIR to your extracted Steamworks SDK directory")
+	endif()
+
+	set(STEAMWORKS_INCLUDE_DIR "${STEAMWORKS_SDK_DIR}/public")
+	if(NOT EXISTS "${STEAMWORKS_INCLUDE_DIR}/steam/steam_api.h")
+		message(FATAL_ERROR "Steamworks headers not found at ${STEAMWORKS_INCLUDE_DIR}/steam/steam_api.h")
+	endif()
+
+	find_library(STEAMWORKS_LIBRARY
+		NAMES steam_api64
+		PATHS
+			"${STEAMWORKS_SDK_DIR}/redistributable_bin"
+			"${STEAMWORKS_SDK_DIR}/redistributable_bin/win64"
+			"${STEAMWORKS_SDK_DIR}/public/steam/lib/win64"
+			"${STEAMWORKS_SDK_DIR}/public/steam/lib"
+		NO_DEFAULT_PATH
+	)
+	find_file(STEAMWORKS_RUNTIME
+		NAMES steam_api64.dll
+		PATHS
+			"${STEAMWORKS_SDK_DIR}/redistributable_bin"
+			"${STEAMWORKS_SDK_DIR}/redistributable_bin/win64"
+		NO_DEFAULT_PATH
+	)
+	if(NOT STEAMWORKS_LIBRARY OR NOT STEAMWORKS_RUNTIME)
+		message(FATAL_ERROR "Steamworks x64 import library or steam_api64.dll was not found in the SDK")
+	endif()
+
+	add_library(Steamworks::Steamworks UNKNOWN IMPORTED)
+	set_target_properties(Steamworks::Steamworks PROPERTIES
+		IMPORTED_LOCATION "${STEAMWORKS_LIBRARY}"
+		INTERFACE_INCLUDE_DIRECTORIES "${STEAMWORKS_INCLUDE_DIR}"
+	)
+
+	file(WRITE "${CMAKE_BINARY_DIR}/steam_appid.txt" "${STEAM_APP_ID}\n")
+	message(STATUS "Steamworks SDK: ${STEAMWORKS_SDK_DIR}")
+	message(STATUS "Steam App ID: ${STEAM_APP_ID}")
+endif()
 
 # Additional CMake search path
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/")
@@ -214,8 +220,16 @@ install(DIRECTORY data/
 install(FILES docs/readme-v1.8.html DESTINATION "${SMW_DOCDIR}")
 
 if (USE_STEAM)
-	install(FILES "${STEAMWORKS_API_DLL}" "${CMAKE_BINARY_DIR}/steam_appid.txt"
+	install(FILES "${STEAMWORKS_RUNTIME}" "${CMAKE_BINARY_DIR}/steam_appid.txt"
 		DESTINATION "${SMW_BINDIR}")
+endif()
+
+if(USE_STEAM)
+	install(FILES
+		"${CMAKE_BINARY_DIR}/steam_appid.txt"
+		"${STEAMWORKS_RUNTIME}"
+		DESTINATION "${SMW_BINDIR}"
+	)
 endif()
 
 #-----------------------------------------------------------------------------

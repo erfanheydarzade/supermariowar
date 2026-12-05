@@ -276,7 +276,8 @@ void Room::sendStartSignal()
 
 
     NetPeer* gh_netclient = gamehost->network_client;
-    NetPkgs::GameHostInfo pkg_to_players(gh_netclient->addressHost(), gamehost->steamID);
+    NetPkgs::GameHostInfo pkg_to_players(gh_netclient->addressHost(),
+        gamehost->steamID, gamehost->steamLocalPort, gamehost->steamVirtualPort);
 
     printf("  pkg->players: [%u:%u]\n", pkg_to_players.host, NET_GAMEHOST_PORT);
 

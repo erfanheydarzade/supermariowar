@@ -8,14 +8,19 @@
 NetPeerSteam::NetPeerSteam(HSteamNetConnection connection)
     : NetPeer()
     , connectionHandle(connection)
+    , remoteSteamIDValue(0)
+    , loopbackConnection(false)
 {
-    player_id = 0;
+    // A connection handle is unique within this process. Do not use SteamID
+    // as the peer key: two local test clients share one Steam account.
+    player_id = static_cast<uint64_t>(connectionHandle);
 
     ISteamNetworkingSockets* sockets = SteamNetworkingSockets();
     SteamNetConnectionInfo_t info;
     if (sockets && connectionHandle != k_HSteamNetConnection_Invalid
         && sockets->GetConnectionInfo(connectionHandle, &info)) {
-        player_id = info.m_identityRemote.GetSteamID64();
+        remoteSteamIDValue = info.m_identityRemote.GetSteamID64();
+        loopbackConnection = info.m_addrRemote.IsLocalHost();
     }
 }
 
@@ -60,7 +65,7 @@ void NetPeerSteam::disconnect()
 
 uint32_t NetPeerSteam::addressHost()
 {
-    return CSteamID(player_id).GetAccountID();
+    return remoteSteamIDValue ? CSteamID(remoteSteamIDValue).GetAccountID() : 0;
 }
 
 uint16_t NetPeerSteam::addressPort()
@@ -70,7 +75,11 @@ uint16_t NetPeerSteam::addressPort()
 
 std::string NetPeerSteam::addressAsString()
 {
-    return std::string("steam:") + std::to_string(player_id);
+    if (remoteSteamIDValue)
+        return std::string("steam:") + std::to_string(remoteSteamIDValue);
+    if (loopbackConnection)
+        return "steam-local";
+    return "steam:unknown";
 }
 
 uint32_t NetPeerSteam::averageRTT() const
