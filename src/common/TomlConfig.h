@@ -161,7 +161,7 @@ toml::ordered_value make_config_document(const Struct& config, const Bridge& bri
     toml::ordered_table root;
     std::apply([&root, &config, &bridge](const auto&... sec) {
         auto add_section = [&](const auto& sec) {
-            if constexpr (requires { sec.fields; }) {
+            if constexpr (is_section<std::decay_t<decltype(sec)>>::value) {
                 toml::ordered_table table;
                 std::apply([&table, &config, &bridge](const auto&... f) {
                     (table.emplace(std::string(f.name), to_toml(field_value(f.member, config, bridge))), ...);
@@ -195,7 +195,7 @@ void apply_config_document(Struct& config, Bridge& bridge, const toml::value& do
                 return;
             const toml::value& table = document.at(std::string(sec.name));
 
-            if constexpr (requires { sec.fields; }) {
+            if constexpr (is_section<std::decay_t<decltype(sec)>>::value) {
                 std::apply([&table, &config, &bridge](const auto&... f) {
                     (read_field(field_value(f.member, config, bridge), table, f.name), ...);
                 }, sec.fields);
