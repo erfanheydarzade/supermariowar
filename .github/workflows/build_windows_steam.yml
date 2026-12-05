@@ -72,7 +72,7 @@ jobs:
             -DSMW_INSTALL_PORTABLE=ON `
             -DBUILD_TESTS=OFF `
             -DUSE_STEAM=ON `
-            -DSTEAM_APP_ID=$env:STEAM_APP_ID `
+            -DSTEAM_APP_ID=480 `
             "-DSTEAMWORKS_SDK_DIR=$env:STEAMWORKS_SDK_DIR" `
             -DCMAKE_PREFIX_PATH=libs `
             -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
